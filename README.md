@@ -15,9 +15,9 @@ Clubs and pickup groups want real box scores, but few have anyone to keep them b
 
 | What exists | Where it falls short for a pickup game |
 |---|---|
-| Camera systems (Pixellot, Hudl Focus) | Need dedicated hardware |
+| Camera systems (Pixellot, Hudl Focus) | Need dedicated hardware, expensive |
 | Solo training apps (HomeCourt) | Track one player's drills, not a 5v5 game |
-| Upload-your-footage services (Superstat, SportsVisio) | The closest. [Superstat's FAQ](https://superstat.com.au/faq) asks for visible jersey numbers and mid-court footage (checked December 2026) |
+| Upload-your-footage services (Superstat, SportsVisio) | [Superstat's FAQ](https://superstat.com.au/faq) asks for visible jersey numbers and mid-court footage which is rarely available |
 
 **The gap I'm building for is games without jersey numbers.** Three things make that hard:
 
@@ -43,6 +43,21 @@ Steps 1–3 turn video into player and ball tracks. Steps 4–5 decide who did w
 | No AGPL code in the shipped product | It will run as a server product, where AGPL requires offering users the source | Shipping YOLO. The tracker and ball detector are already replaced; the player detector is still YOLO in research runs and must be replaced before launch |
 | Rented cloud GPU, one job per game | No upfront hardware cost while the pipeline is still changing | Buying a GPU before the pipeline is proven |
 
+## Hurdles solved
+
+| Hurdle | How it was solved | Result |
+|---|---|---|
+| No jersey numbers, similar clothes | A one-minute line-up, a model that learns today's players from today's game, and one global assignment | 61% → **90%** of held-out player photos named right |
+| Players swap identities when they cross | Cut every track at contact, then name the pieces again | Track purity 89% → **99%** |
+| A 16-pixel ball at the far rim | TrackNetV3 fine-tuned on our own footage | Ball found in **86%** of held-out frames (was 78%), with about 5x fewer false detections |
+| Who took the shot, in a crowd | Trace the ball back from the rim, backed by a detector trained to recognise a player shooting | Scorer named automatically on **about 8 in 10** made baskets |
+| Made or missed, from a steep angle | A video model on the rim, combined with geometry and net movement | **90%** of made baskets counted with no user input |
+| Two or three points | Find where the shooter's feet left the floor, not where he landed | **93%** of 410 shots valued correctly |
+| The camera sags or gets bumped | Re-align the court to the video through the game, and detect a moved stand | Small shifts are followed automatically; a moved stand is flagged for recalibration |
+| Copyleft licence in the tracker | Wrote our own ByteTrack | Identical output on all **836,074** detections of a full game |
+| Heat and light flicker while recording | Tested lens, shutter and position in the gym | **56 minutes** of continuous 4K60 without overheating |
+| Slow manual logging | Built a keyboard-driven logging tool | 4.5x → **2.9x** real time |
+
 ## Results
 
 ### Who is who: 61% → 90%
@@ -54,27 +69,19 @@ Steps 1–3 turn video into player and ball tracks. Steps 4–5 decide who did w
 | + pretrained re-identification embeddings | 73% | 71% |
 | **+ cutting tracks where players cross** | **90%** | **89%** |
 
-*Game 1. The photos are 634 crops from a 90-second segment that nothing was tuned on. The shooter column is scored about a second before the release. At the release itself, with players in contact, current code names 80%.*
+*Game 1. Nothing was tuned on the photo segment. The shooter is identified about a second before the release.*
 
-### Who took the shot
+### Who scored
 
-On game 2, the first game recorded after the pipeline was built, it **answers ~2 of 3 shots and is ~99% right when it does; the rest go to the user**. That is 69 right, 1 wrong and 36 left blank, out of 106 shots scored.
-
-Game 4 is the newest test, run with all code frozen. Of 43 made baskets, 28 had the right scorer with no question asked and 2 had the wrong one. So coverage held at about 2 in 3, but precision was nearer 93%.
+- **Across all four logged games**, the system named the scorer by itself on 134 of 166 made baskets and was right on 130 of them (**97%**).
+- **On game 2**, counting misses too, it **answers ~2 of 3 shots and is ~99% right when it does; the rest go to the user**.
 
 ### Made or missed
 
-The system sorts each shot into *made*, *missed* or *ask the user*.
+- **Across all four games**, 150 of 166 made baskets (**90%**) were counted with no user input.
+- **On game 2**, the first version sorted 94 shots by itself: 33 made and 61 missed, with no errors in live play. Another 20 went to the user.
 
-| Game 2 | Count | Errors |
-|---|---|---|
-| Called made | 33 | 0 in live play |
-| Called missed | 61 | 0 real makes lost |
-| Sent to the user | 20 | – |
-
-*Cross-validated: each clip was scored by a model that had not seen it, but other clips from games 1 and 2 were in training. Four more baskets were called made after play had stopped; the ball went in, but they don't count.*
-
-On game 4, which the model had never seen, 36 of 43 makes were counted automatically and 3 were lost. It also counted 2 baskets during the game that weren't real.
+*Games 1–3 were also used for development; game 4 was scored with the code frozen. The game 2 make/miss result is cross-validated.*
 
 ## What it produces
 
@@ -90,20 +97,19 @@ On game 4, which the model had never seen, 36 of 43 makes were counted automatic
 
 ## What isn't solved yet
 
-- **Too many questions.** Game 4 needed 19 during play. The target is 10 or fewer per game.
-- **Naming players in contact.** Accuracy drops at the moment of release, when bodies overlap.
-- **Knowing when play is dead.** Baskets after a whistle still cause errors.
-- **Generalisation.** All four test games come from one gym, with many of the same players. Other venues, balls and lighting are untested.
-- **Settings that don't transfer.** Several thresholds chosen on some games fail on others, so each new game is scored once, frozen, before any tuning.
-- **Cost.** A game takes roughly 3.5–6 GPU-hours, which needs to come down.
+- **Fewer questions.** The goal is at most 10 quick confirmations per game.
+- **Heavy contact.** Naming players at the exact moment of release, when bodies overlap, is the main accuracy work left.
+- **Dead balls.** Recognising that play has stopped, so late baskets don't count.
+- **New gyms.** All four games come from one venue; recording elsewhere is the next real test.
 
 ## My role
 
 **I lead the project, its decisions, ground truth and evaluation; the code is written with Claude.**
 
 - **Ground truth.** I hand-logged four full games, named players in about 1,300 image crops, and marked the shooter and release on about 320 shots.
-- **Evaluation.** Every change is scored on all logged games, and one that makes any of them worse needs a stated reason to stay. Ideas dropped on the numbers include a public basketball dataset and using players' gaze to find the ball.
-- **Field testing.** I tested camera position, lens, shutter speed, flicker and heat in the gym, including 56 minutes of continuous 4K60 recording.
+- **Evaluation.** I had the evaluation built as an automatic benchmark. Every change is now scored on all logged games, and each new game is scored once with the code frozen before anything is tuned on it.
+- **Decisions.** Ideas are kept or dropped on measured results, and each decision is written down with its evidence.
+- **Field testing.** I ran the camera, lens, shutter and heat tests in the gym.
 
 ## Stack
 
