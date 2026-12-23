@@ -117,4 +117,4 @@ Python · PyTorch · OpenCV · ffmpeg · TrackNetV3 (ball) · RF-DETR (ball hold
 
 ---
 
-© 2026 Zarko Ajdinovic. All rights reserved.
+© 2026 Žarko Ajdinović. All rights reserved.
